@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { freshRealDatabase, stopServer, type TestDb } from '../db/pg-harness.js';
 import { completeSetup, getSetupStatus } from '../../src/services/setup.js';
+import { postStockMovement } from '../../src/services/postStockMovement.js';
 import { getCashDay } from '../../src/server/readModels.js';
 import type { AuthContext } from '../../src/auth/context.js';
 
@@ -146,5 +147,28 @@ describe('completeSetup', () => {
     expect(status.complete).toBe(false);
     expect(status.materials_count).toBe(0);
     expect(status.opening_cash_posted).toBe(false);
+  });
+
+  it('lets the wizard post opening stock on the returned material ids', async () => {
+    const yard = await seedBareYard('ب');
+    const owner: AuthContext = { yardId: yard.yardId, actorId: yard.ownerId, role: 'owner' };
+
+    const setup = await completeSetup(t.runtime, owner, input());
+    const copper = setup.materials.find((material) => material.display_name === 'نحاس');
+    expect(copper).toBeTruthy();
+
+    // Exactly the call the wizard makes right after setup succeeds.
+    const opening = await postStockMovement(t.runtime, owner, {
+      kind: 'opening', materialId: copper!.id, quantityKg: '1250.5', costPerKg: '18.5',
+      note: 'رصيد مخزون افتتاحي عند إعداد الساحة', idempotencyKey: randomUUID(),
+    });
+    expect(opening.kind).toBe('opening');
+    expect(opening.quantityKg).toBe('1250.50');
+
+    const balance = await t.admin.query<{ quantity_kg: string; total_value: string }>(
+      `SELECT quantity_kg::text, total_value::text FROM app.stock_balances WHERE yard_id=$1 AND material_id=$2`,
+      [yard.yardId, copper!.id],
+    );
+    expect(balance.rows[0]).toEqual({ quantity_kg: '1250.50', total_value: '23134.25' });
   });
 });
