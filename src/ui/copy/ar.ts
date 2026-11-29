@@ -198,6 +198,7 @@ export const ar = {
     description: 'نسخة تشغيلية من حركة مرحلة ومصرح بعرضها. لا تعد فاتورة أو مستندًا ضريبيًا.',
     nonTaxNotice: 'مستند تشغيلي غير ضريبي',
     printAction: 'طباعة الإيصال',
+    shareAction: 'مشاركة الإيصال',
     viewAction: 'عرض الإيصال',
     backToTransaction: 'العودة إلى تفاصيل الحركة',
     transactionTypeLabel: 'نوع الحركة',
