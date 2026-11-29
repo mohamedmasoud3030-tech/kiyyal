@@ -480,6 +480,44 @@
   cursor: pointer;
 }
 
+/* Home-screen install hint: one calm card on /today, one accent action. */
+.install-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin: 0 0 1rem;
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--color-border);
+  border-radius: 1.25rem;
+  background: var(--color-surface);
+}
+.install-hint__text strong { font-weight: 800; }
+.install-hint__text p { margin: .25rem 0 0; color: var(--color-muted); font-size: .9375rem; }
+.install-hint__actions { display: flex; align-items: center; gap: .625rem; flex-wrap: wrap; }
+.install-hint__install {
+  min-block-size: 2.75rem;
+  padding-inline: 1.25rem;
+  border: none;
+  border-radius: 999px;
+  background: var(--color-primary);
+  color: #fff;
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+.install-hint__later {
+  min-block-size: 2.75rem;
+  padding-inline: .75rem;
+  border: none;
+  background: none;
+  color: var(--color-muted);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
 .first-run-banner {
   display: flex;
   align-items: center;
@@ -625,4 +663,13 @@
   .page-guide { border-radius: 1.25rem; font-size: .9375rem; }
   .ui-section { border-radius: 1.25rem; }
   .ui-section__title { font-size: 1.25rem; }
+
+  /* Back links and inline action links become real finger targets (>= 44px). */
+  .page-header__back { display: inline-flex; align-items: center; min-block-size: 2.75rem; }
+  main a.ui-link { display: inline-flex; align-items: center; min-block-size: 2.75rem; }
+
+  /* Install hint stacks calmly on the phone. */
+  .install-hint { flex-direction: column; align-items: stretch; text-align: start; }
+  .install-hint__install { min-block-size: 3.5rem; border-radius: 1rem; font-size: 1.0625rem; }
+  .install-hint__later { min-block-size: 2.75rem; }
 }

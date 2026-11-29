@@ -14,6 +14,7 @@ import { ThemeToggle } from './ThemeToggle';
 import { BrandMark, WorkspaceIcon, type WorkspaceIconName } from './WorkspaceIcon';
 import { NavigationOverflow } from './NavigationOverflow';
 import { PageGuide } from './PageGuide';
+import { InstallHint } from './InstallHint';
 import { ConnectionChip } from './ConnectionChip';
 import { OutboxPanel } from './OutboxPanel';
 import { useOutboxAutoSweep } from '../offline/useResilientSubmit';
@@ -99,6 +100,7 @@ export function AppShell({ activePath, children, connection, role, scope = null 
         </header>
       <main className="app-shell__content" id="main-content" tabIndex={-1}>
         <PageGuide activePath={activePath} />
+        {activePath === '/today' ? <InstallHint /> : null}
         {children}
       </main>
       </div>

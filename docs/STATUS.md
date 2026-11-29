@@ -3,6 +3,14 @@
 > Canonical state file. Product: `PRD.md`. Contracts win over code (see
 > `README.md` hierarchy). Dated reports are evidence, not live state.
 
+## 2026-11-29 — Home-screen install hint + mobile tap targets (stream A branch)
+
+On Draft PR #32 (`feat/plain-arabic-first-run-mobile`, not merged):
+
+- New dismissible home-screen install hint on `/today` (`InstallHint`): Android/Chrome fires the native prompt, iOS Safari shows the two manual steps; remembered after dismissal, hidden when already installed. Copy lives in `ar.ts` (`installHint`).
+- Phone-width tap-target fix: `.page-header__back` and inline `main a.ui-link` now reach 44px at ≤37.499rem (measured 27px/24px before, 44px after on a real instance).
+- Verified locally: `tests/ui/install-hint.test.tsx` (6 cases) + full `tests/ui` green, typecheck + decimal guard clean, production build green, 390×844 real-instance screenshots.
+
 ## 2026-11-27 — Plain-Arabic onboarding slice (branch `feat/plain-arabic-first-run-mobile`)
 
 - Owner-facing onboarding per the 2026-11-27 owner directive (Telegram): a guided first-run flow and one-line plain-Egyptian-Arabic explanations per page, without removing any feature, plus mobile-first installable-PWA verification.
