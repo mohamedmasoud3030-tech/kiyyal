@@ -8,8 +8,9 @@ import type { ReceiptTransaction } from './components/TransactionReceiptDocument
  */
 export function buildReceiptShareText(transaction: ReceiptTransaction): string {
   const currency = ar.units.currencyShort;
+  const issuer = transaction.yard_name ?? ar.app.name;
   const lines: string[] = [
-    `${ar.app.name} — ${ar.receipt.title}`,
+    `${issuer} — ${ar.receipt.title}`,
     ar.receipt.nonTaxNotice,
     `${ar.receipt.receiptNumberLabel}: ${transaction.number ?? ''}`,
     `${ar.receipt.transactionTypeLabel}: ${ar.history.typeLabels[transaction.type]}`,

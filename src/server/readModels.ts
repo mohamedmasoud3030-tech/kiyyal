@@ -504,6 +504,8 @@ interface TransactionListRow {
   /** A signed owner-only current-period difference for `cost_adjustment`. */
   cost_adjustment_delta: string | null;
   note: string | null; created_at: string;
+  /** Tenant display name; present on the detail query only, never needed by lists. */
+  yard_name?: string;
 }
 
 export interface TransactionCursor {
@@ -543,6 +545,7 @@ function mapTransactionHeader(row: TransactionListRow) {
     adjustment_reason: row.adjustment_reason,
     note: row.note,
     created_at: row.created_at,
+    ...(row.yard_name != null ? { yard_name: row.yard_name } : {}),
   };
 }
 
@@ -698,7 +701,8 @@ export async function getTransaction(
               t.total_amount, t.amount_cash, t.balance_amount, t.expense_category,
               app.payment_direction_for_transaction(t.id, t.yard_id) AS payment_direction,
               t.adjustment_reason, NULL::text AS cost_adjustment_delta, t.note,
-              to_char(t.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at
+              to_char(t.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at,
+              (SELECT y.name FROM app.yards y WHERE y.id = t.yard_id) AS yard_name
          FROM app.transactions t
          LEFT JOIN app.parties p ON p.id = t.party_id AND p.yard_id = t.yard_id
         WHERE t.id = $1::uuid`,

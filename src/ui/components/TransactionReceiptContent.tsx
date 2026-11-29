@@ -72,6 +72,7 @@ export function isReceiptTransaction(value: unknown): value is ReceiptTransactio
     && (transaction.expense_category === null || oneOf(transaction.expense_category, expenseCategories))
     && (transaction.payment_direction === null || transaction.payment_direction === 'in' || transaction.payment_direction === 'out')
     && isNullableString(transaction.note)
+    && (transaction.yard_name === undefined || typeof transaction.yard_name === 'string')
     && Array.isArray(transaction.lines)
     && transaction.lines.every(isReceiptLine);
 }

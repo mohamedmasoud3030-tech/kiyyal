@@ -71,6 +71,11 @@ describe('buildReceiptShareText', () => {
     expect(text).not.toContain('حديد');
   });
 
+  it('prefers the yard name as issuer when the payload carries it', () => {
+    const text = buildReceiptShareText({ ...purchase, yard_name: 'ساحة النور' });
+    expect(text.startsWith('ساحة النور')).toBe(true);
+  });
+
   it('never emits owner-only facts (no cost or profit words, no unknown keys)', () => {
     const text = buildReceiptShareText(purchase);
     expect(text).not.toContain(ar.transactionDetail.costLabel);
