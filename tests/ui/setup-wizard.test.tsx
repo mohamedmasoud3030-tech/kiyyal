@@ -10,7 +10,7 @@ vi.mock('next/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...pr
 const incompleteStatus = { data: { complete: false, yard_name: '', materials_count: 0, opening_cash_posted: false } };
 const completeStatus = { data: { complete: true, yard_name: 'ساحة', materials_count: 3, opening_cash_posted: true } };
 
-function mockFetch(statusPayload: unknown, postOk = true) {
+function mockFetch(statusPayload: unknown, postOk = true, withMaterials = false) {
   return vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     if (url === '/api/setup/status') {
@@ -22,7 +22,16 @@ function mockFetch(statusPayload: unknown, postOk = true) {
       }
       return new Response(JSON.stringify({
         yard_name: 'ساحة الاختبار', materials_created: 5,
+        ...(withMaterials ? {
+          materials: ar.setup.starterMaterials.map((name, index) => ({ id: `material-id-${index + 1}`, display_name: name })),
+        } : {}),
         opening_cash_posted: false, opening_cash_amount: '0.00', idempotent_replay: false,
+      }), { status: 201 });
+    }
+    if (url === '/api/stock/movements' && init?.method === 'POST') {
+      return new Response(JSON.stringify({
+        id: 'tx-1', number: '1', kind: 'opening', direction: 'in', quantity_kg: '1250.5',
+        cost_per_kg: null, reason: null, business_date: '2026-11-29', idempotent_replay: false,
       }), { status: 201 });
     }
     throw new Error(`unexpected fetch ${url}`);
@@ -49,7 +58,7 @@ describe('SetupContent', () => {
     expect(await screen.findByText(ar.setup.alreadyCompleteTitle)).toBeTruthy();
   });
 
-  it('walks the four steps and posts yard, starter materials and opening cash once', async () => {
+  it('walks the five steps and posts yard, starter materials and opening cash once', async () => {
     const fetchMock = mockFetch(incompleteStatus);
     vi.stubGlobal('fetch', fetchMock);
     render(<SetupContent role="owner" />);
@@ -70,7 +79,11 @@ describe('SetupContent', () => {
     expect(await screen.findByText(ar.setup.cashStepTitle)).toBeTruthy();
     fireEvent.click(screen.getByText(ar.setup.nextAction));
 
-    // Step 4: review then start.
+    // Step 4: optional opening stock, skipped here.
+    expect(await screen.findByText(ar.setup.openingStockStepTitle)).toBeTruthy();
+    fireEvent.click(screen.getByText(ar.setup.nextAction));
+
+    // Step 5: review then start.
     expect(await screen.findByText(ar.setup.reviewStepTitle)).toBeTruthy();
     fireEvent.click(screen.getByText(ar.setup.startAction));
 
@@ -95,8 +108,38 @@ describe('SetupContent', () => {
     fireEvent.click(screen.getByText(ar.setup.nextAction));
     fireEvent.click(await screen.findByText(ar.setup.nextAction));
     fireEvent.click(await screen.findByText(ar.setup.nextAction));
+    fireEvent.click(await screen.findByText(ar.setup.nextAction));
     fireEvent.click(await screen.findByText(ar.setup.startAction));
     await waitFor(() => expect(screen.queryByText(ar.setup.doneTitle)).toBeNull());
     expect(screen.getByRole('alert')).toBeTruthy();
+  });
+
+  it('posts optional opening stock per material with its own idempotency key', async () => {
+    const fetchMock = mockFetch(incompleteStatus, true, true);
+    vi.stubGlobal('fetch', fetchMock);
+    render(<SetupContent role="owner" />);
+    fireEvent.change(await screen.findByLabelText(new RegExp(ar.setup.yardNameLabel)), { target: { value: 'ساحة الاختبار' } });
+    fireEvent.click(screen.getByText(ar.setup.nextAction));
+    fireEvent.click(await screen.findByText(ar.setup.nextAction));
+    fireEvent.click(await screen.findByText(ar.setup.nextAction));
+
+    // Opening stock: only the first material gets a quantity.
+    expect(await screen.findByText(ar.setup.openingStockStepTitle)).toBeTruthy();
+    const quantities = screen.getAllByLabelText(new RegExp(ar.setup.openingStockQuantityLabel));
+    fireEvent.change(quantities[0]!, { target: { value: '1250.5' } });
+    fireEvent.click(screen.getByText(ar.setup.nextAction));
+    fireEvent.click(await screen.findByText(ar.setup.startAction));
+
+    await waitFor(() => {
+      const stockCalls = fetchMock.mock.calls.filter(([input]) => String(input) === '/api/stock/movements');
+      expect(stockCalls.length).toBe(1);
+      const body = JSON.parse(String((stockCalls[0]![1] as RequestInit).body)) as { kind: string; quantity_kg: string; material_id: string };
+      expect(body.kind).toBe('opening');
+      expect(body.quantity_kg).toBe('1250.5');
+      expect(body.material_id).toBe('material-id-1');
+      const headers = (stockCalls[0]![1] as RequestInit).headers as Record<string, string>;
+      expect(headers['idempotency-key']).toBeTruthy();
+    });
+    expect(await screen.findByText(ar.setup.doneTitle)).toBeTruthy();
   });
 });

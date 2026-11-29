@@ -369,6 +369,7 @@ export const setupStatusOutputSchema = z.object({
 });
 export const setupCompleteOutputSchema = z.object({
   yard_name: z.string(), materials_created: z.number().int().nonnegative(),
+  materials: z.array(z.object({ id: uuidSchema, display_name: z.string() })),
   opening_cash_posted: z.boolean(), opening_cash_amount: decimalStringSchema, idempotent_replay: z.boolean(),
 });
 

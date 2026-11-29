@@ -40,9 +40,16 @@ export interface CompleteSetupInput {
   readonly idempotencyKey: string;
 }
 
+export interface SetupCreatedMaterial {
+  readonly id: string;
+  readonly display_name: string;
+}
+
 export interface SetupResult {
   readonly yard_name: string;
   readonly materials_created: number;
+  /** Created materials with their ids, so the client can post optional opening stock. */
+  readonly materials: readonly SetupCreatedMaterial[];
   readonly opening_cash_posted: boolean;
   readonly opening_cash_amount: string;
   readonly idempotentReplay: boolean;
@@ -185,9 +192,15 @@ export async function completeSetup(
           JSON.stringify({ materials_created: materials.length, opening_cash_posted: postOpeningCash })],
       );
 
+      const created = await tx.query<{ id: string; display_name: string }>(
+        `SELECT id::text, display_name FROM app.materials WHERE yard_id = $1::uuid ORDER BY sort_order, created_at`,
+        [yardId],
+      );
+
       return {
         yard_name: yardName,
         materials_created: materials.length,
+        materials: created.rows.map((row) => ({ id: row.id, display_name: row.display_name })),
         opening_cash_posted: postOpeningCash,
         opening_cash_amount: postOpeningCash ? openingCash : '0.00',
       };

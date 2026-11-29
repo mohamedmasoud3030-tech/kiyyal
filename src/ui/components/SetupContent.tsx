@@ -33,6 +33,7 @@ interface MaterialDraft {
 interface SetupResult {
   readonly yard_name: string;
   readonly materials_created: number;
+  readonly materials?: readonly { readonly id: string; readonly display_name: string }[];
   readonly opening_cash_posted: boolean;
   readonly opening_cash_amount: string;
   readonly idempotent_replay: boolean;
@@ -60,9 +61,10 @@ const moneyPattern = /^\d+(?:\.\d{1,2})?$/;
 const pricePattern = /^\d+(?:\.\d{1,4})?$/;
 
 /**
- * First-run yard setup (FR-15): a focused, mobile-first wizard. It is honest
- * about scope: it configures name, starter materials and opening cash only,
- * and points the owner to the inventory screen for optional opening stock.
+ * First-run yard setup (FR-15): a focused, mobile-first wizard. It configures
+ * name, starter materials with reference prices, opening cash, and — as an
+ * optional step — opening stock per material, so a yard that already holds
+ * piles can start selling without hitting an empty balance on day one.
  */
 export function SetupContent({ role }: { readonly role?: AppRole }) {
   const [status, setStatus] = useState<SetupStatus | null>(null);
@@ -74,6 +76,8 @@ export function SetupContent({ role }: { readonly role?: AppRole }) {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<SetupResult | null>(null);
+  const [openingStock, setOpeningStock] = useState<Record<string, { quantity: string; cost: string }>>({});
+  const [stockFailures, setStockFailures] = useState(0);
 
   useEffect(() => {
     if (role !== 'owner') return;
@@ -131,7 +135,7 @@ export function SetupContent({ role }: { readonly role?: AppRole }) {
       <PageContainer width="form">
         <StatePanel
           title={ar.setup.doneTitle}
-          description={ar.setup.doneDescription}
+          description={stockFailures > 0 ? ar.setup.openingStockPartial : ar.setup.doneDescription}
           action={<Link href="/today" className="ui-button ui-button--primary ui-button--lg">{ar.setup.goTodayAction}</Link>}
         />
       </PageContainer>
@@ -140,6 +144,10 @@ export function SetupContent({ role }: { readonly role?: AppRole }) {
 
   function updateMaterial(key: string, patch: Partial<Omit<MaterialDraft, 'key'>>) {
     setMaterials((current) => current.map((material) => (material.key === key ? { ...material, ...patch } : material)));
+  }
+
+  function updateOpeningStock(key: string, patch: Partial<{ quantity: string; cost: string }>) {
+    setOpeningStock((current) => ({ ...current, [key]: { quantity: '', cost: '', ...current[key], ...patch } }));
   }
 
   function validateStep(currentStep: number): string | null {
@@ -154,6 +162,14 @@ export function SetupContent({ role }: { readonly role?: AppRole }) {
       }
     }
     if (currentStep === 2 && openingCash && !moneyPattern.test(openingCash)) return ar.setup.openingCashHint;
+    if (currentStep === 3) {
+      for (const material of materials) {
+        const row = openingStock[material.key];
+        if (!row) continue;
+        if (row.quantity && !moneyPattern.test(row.quantity)) return ar.setup.openingStockHint;
+        if (row.cost && !pricePattern.test(row.cost)) return ar.setup.openingStockHint;
+      }
+    }
     return null;
   }
 
@@ -161,7 +177,7 @@ export function SetupContent({ role }: { readonly role?: AppRole }) {
     const problem = validateStep(step);
     if (problem) { setError(problem); return; }
     setError(null);
-    setStep((current) => Math.min(current + 1, 3));
+    setStep((current) => Math.min(current + 1, 4));
   }
 
   function goBack() {
@@ -192,11 +208,49 @@ export function SetupContent({ role }: { readonly role?: AppRole }) {
       }),
     });
     const payload = await response.json().catch(() => null) as (SetupResult & { error?: unknown }) | null;
-    setSubmitting(false);
     if (!response.ok || !payload || typeof payload.yard_name !== 'string') {
+      setSubmitting(false);
       setError(apiErrorMessage(payload) ?? ar.setup.unavailableDescription);
       return;
     }
+
+    // Optional opening stock (FR-15): posted per material through the audited
+    // stock-movement endpoint, each with its own idempotency key, so a retry
+    // never doubles a balance. The yard itself is already configured at this
+    // point; a failed row is reported and can be entered from the inventory
+    // screen instead of blocking the start.
+    const rows = materials.filter((material) => {
+      const row = openingStock[material.key];
+      if (!row || !moneyPattern.test(row.quantity)) return false;
+      return !/^0+(?:\.0+)?$/.test(row.quantity);
+    });
+    const idsByName = new Map((payload.materials ?? []).map((material) => [material.display_name, material.id]));
+    let failures = 0;
+    for (const material of rows) {
+      const row = openingStock[material.key]!;
+      const materialId = idsByName.get(material.displayName.trim());
+      const key = globalThis.crypto?.randomUUID();
+      if (!materialId || !key) { failures += 1; continue; }
+      try {
+        const stockResponse = await fetch('/api/stock/movements', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'content-type': 'application/json', 'idempotency-key': key, 'x-kayyal-csrf': csrf },
+          body: JSON.stringify({
+            kind: 'opening',
+            material_id: materialId,
+            quantity_kg: row.quantity.trim(),
+            ...(row.cost.trim() ? { cost_per_kg: row.cost.trim() } : {}),
+            note: ar.setup.openingStockNote,
+          }),
+        });
+        if (!stockResponse.ok) failures += 1;
+      } catch {
+        failures += 1;
+      }
+    }
+    setStockFailures(failures);
+    setSubmitting(false);
     setResult(payload);
   }
 
@@ -259,19 +313,37 @@ export function SetupContent({ role }: { readonly role?: AppRole }) {
       ) : null}
 
       {step === 3 ? (
+        <Section title={ar.setup.openingStockStepTitle} description={ar.setup.openingStockStepDescription}>
+          {materials.length === 0
+            ? <p className="muted-text">{ar.setup.openingStockEmpty}</p>
+            : materials.map((material) => (
+              <Section key={material.key} tone="plain" headingLevel={3} title={material.displayName.trim() || ar.setup.materialNameLabel}>
+                <FormField id={`${material.key}-stock-quantity`} label={ar.setup.openingStockQuantityLabel} hint={ar.setup.openingStockHint}>
+                  <NumericInput unit={ar.units.kilogram} value={openingStock[material.key]?.quantity ?? ''} onChange={(event) => updateOpeningStock(material.key, { quantity: event.currentTarget.value.trim() })} placeholder={ar.setup.amountPlaceholder} />
+                </FormField>
+                <FormField id={`${material.key}-stock-cost`} label={ar.setup.openingStockCostLabel}>
+                  <NumericInput unit={`${ar.units.currencyShort}/${ar.units.kilogram}`} value={openingStock[material.key]?.cost ?? ''} onChange={(event) => updateOpeningStock(material.key, { cost: event.currentTarget.value.trim() })} placeholder={ar.setup.amountPlaceholder} />
+                </FormField>
+              </Section>
+            ))}
+        </Section>
+      ) : null}
+
+      {step === 4 ? (
         <Section title={ar.setup.reviewStepTitle}>
           <dl className="fact-list">
             <div className="fact-list__row"><dt>{ar.setup.yardNameLabel}</dt><dd>{yardName.trim()}</dd></div>
             <div className="fact-list__row"><dt>{ar.setup.materialsStepTitle}</dt><dd>{materials.length} {ar.setup.reviewMaterials}</dd></div>
             <div className="fact-list__row"><dt>{ar.setup.reviewOpeningCash}</dt><dd dir="ltr">{openingCash || '0'} {ar.units.currencyShort}</dd></div>
+            <div className="fact-list__row"><dt>{ar.setup.reviewOpeningStock}</dt><dd>{materials.filter((material) => { const row = openingStock[material.key]; return row && moneyPattern.test(row.quantity) && !/^0+(?:\.0+)?$/.test(row.quantity); }).length} {ar.setup.reviewMaterials}</dd></div>
           </dl>
         </Section>
       ) : null}
 
       <FormActions stickyOnMobile status={error ? <span role="alert">{error}</span> : undefined}>
         {step > 0 ? <Button variant="secondary" size="lg" onClick={goBack} disabled={submitting}>{ar.setup.backAction}</Button> : null}
-        {step < 3 ? <Button size="lg" onClick={goNext}>{ar.setup.nextAction}</Button> : null}
-        {step === 3 ? <Button size="lg" loading={submitting} onClick={() => void submit()}>{submitting ? ar.setup.startingAction : ar.setup.startAction}</Button> : null}
+        {step < 4 ? <Button size="lg" onClick={goNext}>{ar.setup.nextAction}</Button> : null}
+        {step === 4 ? <Button size="lg" loading={submitting} onClick={() => void submit()}>{submitting ? ar.setup.startingAction : ar.setup.startAction}</Button> : null}
       </FormActions>
     </PageContainer>
   );

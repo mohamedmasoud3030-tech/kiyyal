@@ -42,6 +42,7 @@ export async function POST(request: Request): Promise<Response> {
     return apiJson(parseOutput(setupCompleteOutputSchema, {
       yard_name: result.yard_name,
       materials_created: result.materials_created,
+      materials: result.materials.map((material) => ({ id: material.id, display_name: material.display_name })),
       opening_cash_posted: result.opening_cash_posted,
       opening_cash_amount: result.opening_cash_amount,
       idempotent_replay: result.idempotentReplay,

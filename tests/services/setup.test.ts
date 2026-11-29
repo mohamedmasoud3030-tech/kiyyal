@@ -48,6 +48,9 @@ describe('completeSetup', () => {
     const result = await completeSetup(t.runtime, owner, input());
     expect(result.idempotentReplay).toBe(false);
     expect(result.materials_created).toBe(2);
+    // Created material ids come back so the wizard can post optional opening stock.
+    expect(result.materials.map((material) => material.display_name)).toEqual(['حديد', 'نحاس']);
+    for (const material of result.materials) expect(material.id).toMatch(/^[0-9a-f-]{36}$/);
     expect(result.opening_cash_posted).toBe(true);
     expect(result.opening_cash_amount).toBe('1000.00');
 
