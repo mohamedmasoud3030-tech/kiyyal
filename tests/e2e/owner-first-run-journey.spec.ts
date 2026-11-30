@@ -30,6 +30,7 @@ const OWNER: FakeAuthUser = { email: 'owner@kayyal.test', password: 'owner-test-
 let t: TestDb;
 let seed: Seed;
 let fakeAuth: FakeSupabaseAuth;
+let operatorLoginCode: string;
 let baseUrl: string;
 let nextServer: ChildProcessWithoutNullStreams | undefined;
 const evidenceDir = process.env.BROWSER_EVIDENCE_DIR ?? '/tmp/owner-evidence';
@@ -71,6 +72,9 @@ test.beforeAll(async () => {
   await t.admin.query('UPDATE app.users SET auth_user_id = $1 WHERE id = $2', [OWNER_SUBJECT, seed.ownerId]);
   // A yard that has never been configured: no starter materials, no transactions.
   await t.admin.query('DELETE FROM app.materials WHERE yard_id = $1', [seed.yardId]);
+  operatorLoginCode = (await t.admin.query<{ operator_login_code: string }>(
+    'SELECT operator_login_code FROM app.yards WHERE id = $1', [seed.yardId],
+  )).rows[0]!.operator_login_code;
   fakeAuth = await startFakeSupabaseAuth([OWNER]);
 
   const port = await freePort();
@@ -112,6 +116,38 @@ test.afterAll(async () => {
 });
 
 test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, video: 'off', trace: 'off' });
+
+test('the wizard refuses to advance on an empty yard name', async ({ context, page }) => {
+  const cookies = await mintOwnerSessionCookies(fakeAuth, OWNER);
+  await context.addCookies(cookies.map((cookie) => ({ name: cookie.name, value: cookie.value, domain: 'localhost', path: '/' })));
+
+  await page.goto(`${baseUrl}/setup`);
+  const yardName = page.locator('#setup-yard-name');
+  await expect(yardName).toBeVisible();
+  await yardName.fill('');
+  await page.getByRole('button', { name: ar.setup.nextAction }).click();
+
+  // Blocked in place: an Arabic alert appears and the name step is still the one on screen.
+  await expect(page.getByRole('alert').filter({ hasText: ar.form.required })).toBeVisible();
+  await expect(yardName).toBeVisible();
+  await expect(page.getByText(ar.setup.materialsStepTitle)).toHaveCount(0);
+});
+
+test('operators are kept out of the owner wizard and the owner first-run page', async ({ page }) => {
+  await page.goto(`${baseUrl}/login`);
+  await page.locator('details.login-operator > summary').click();
+  const form = page.locator('form').filter({ has: page.locator('input[name="operator_login_code"]') });
+  await form.locator('input[name="operator_login_code"]').fill(operatorLoginCode);
+  await form.locator('input[name="display_name"]').fill('عامل جوال');
+  await form.locator('input[name="pin"]').fill('4271');
+  await form.locator('button[type="submit"]').click();
+  await page.waitForURL(`${baseUrl}/today`);
+
+  await page.goto(`${baseUrl}/setup`);
+  await expect(page.getByText(ar.setup.forbiddenDescription)).toBeVisible();
+  await page.goto(`${baseUrl}/start`);
+  await expect(page.getByText(ar.firstRun.ownerOnly)).toBeVisible();
+});
 
 test('owner configures a fresh yard once, then reads it as ready with optional next steps', async ({ context, page }) => {
   const cookies = await mintOwnerSessionCookies(fakeAuth, OWNER);
