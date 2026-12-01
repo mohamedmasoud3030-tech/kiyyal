@@ -34,12 +34,12 @@ jobs:
       - name: Lint + decimal/RTL guard (ADR-0004, CODING_RULES)
         run: |
           set -o pipefail
-          npm run guard:decimal 2>&1 | tee /tmp/kayyal-logs/guard:decimal.log
+          npm run guard:decimal 2>&1 | tee /tmp/kayyal-logs/guard-decimal.log
 
       - name: UI foundation rendering
         run: |
           set -o pipefail
-          npm run test:ui 2>&1 | tee /tmp/kayyal-logs/test:ui.log
+          npm run test:ui 2>&1 | tee /tmp/kayyal-logs/test-ui.log
 
       - name: Production build
         run: |
@@ -49,27 +49,27 @@ jobs:
       - name: Unit + golden calculations (FINANCIAL_RULES §11)
         run: |
           set -o pipefail
-          npm run test:unit 2>&1 | tee /tmp/kayyal-logs/test:unit.log
+          npm run test:unit 2>&1 | tee /tmp/kayyal-logs/test-unit.log
 
       - name: Migration rebuild from zero + schema invariants (M-06, DB-1..12)
         run: |
           set -o pipefail
-          npm run test:db 2>&1 | tee /tmp/kayyal-logs/test:db.log
+          npm run test:db 2>&1 | tee /tmp/kayyal-logs/test-db.log
 
       - name: RLS / security isolation (SEC-1..SEC-12)
         run: |
           set -o pipefail
-          npm run test:rls 2>&1 | tee /tmp/kayyal-logs/test:rls.log
+          npm run test:rls 2>&1 | tee /tmp/kayyal-logs/test-rls.log
 
       - name: Auth and session (AUTH-1..AUTH-8)
         run: |
           set -o pipefail
-          npm run test:auth 2>&1 | tee /tmp/kayyal-logs/test:auth.log
+          npm run test:auth 2>&1 | tee /tmp/kayyal-logs/test-auth.log
 
       - name: Transaction atomicity + failure injection (ADR-0005, R-04)
         run: |
           set -o pipefail
-          npm run test:atomicity 2>&1 | tee /tmp/kayyal-logs/test:atomicity.log
+          npm run test:atomicity 2>&1 | tee /tmp/kayyal-logs/test-atomicity.log
 
       - name: Full suite
         run: |

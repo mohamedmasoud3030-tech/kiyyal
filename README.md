@@ -4,7 +4,9 @@ Arabic-first scrap-yard operations system for Egypt.
 
 ## Current implementation status
 
-The verified Stage 0 foundation covers decimal arithmetic, tenant isolation, hybrid operator sessions and atomic purchase/sale posting. The current web slice provides a Next.js Arabic RTL host, public safety states, guarded role-scoped API consumers, operator session login, provider-backed owner-session wiring, real purchase/sale posting, material create/edit/deactivation, party create, inventory/history lists, and scoped transaction detail. These browser workflows remain **implemented but not visually/authenticated-provider verified** until they are exercised with configured runtime services; they must not be treated as production-ready.
+Stage 1 is merged: Arabic RTL web app (Next.js), decimal-safe posting, tenant isolation (RLS), owner and operator sessions, purchases/sales/payments/expenses, stock and regrade, cash day close, nine reports with CSV export, buyers directory, resilient-online outbox, installable PWA, receipt print and share, and the first-run setup wizard.
+
+CI runs typecheck, the decimal/RTL guard, the full Vitest suite on real PostgreSQL and the browser E2E suite. Staging and production readiness are **not** verified: see [`docs/STATUS.md`](docs/STATUS.md) for the current state and open gates.
 
 The complete interface architecture and migration status live in [`docs/`](docs/README.md), especially:
 
