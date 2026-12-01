@@ -12,9 +12,12 @@ import { ar } from '../../src/ui/copy/ar';
 vi.mock('next/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props} /> }));
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); globalThis.localStorage?.clear(); });
 
-function stubSetupFetch({ materials = 0, parties = 0, purchases = 0 } = {}) {
+function stubSetupFetch({ complete = false, materials = 0, parties = 0, purchases = 0 } = {}) {
   vi.stubGlobal('fetch', vi.fn(async (input: unknown) => {
     const url = String(input);
+    if (url.includes('/api/setup/status')) {
+      return { ok: true, json: async () => ({ data: { complete, yard_name: 'ساحة جوال', materials_count: materials, opening_cash_posted: false } }) };
+    }
     const count = url.includes('/api/materials') ? materials : url.includes('/api/parties') ? parties : purchases;
     return { ok: true, json: async () => ({ data: Array.from({ length: count }, () => ({})) }) };
   }));
@@ -47,47 +50,72 @@ describe('plain-Arabic page guide', () => {
 });
 
 describe('guided first-run flow', () => {
-  it('hides the today banner when setup is complete', async () => {
-    stubSetupFetch({ materials: 3, parties: 2, purchases: 1 });
+  it('treats the wizard state as the only setup gate: a configured yard reads ready with no parties and no purchase', async () => {
+    stubSetupFetch({ complete: true, materials: 5, parties: 0, purchases: 0 });
     render(<FirstRunBanner />);
-    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledTimes(4));
     expect(screen.queryByText(ar.firstRun.bannerTitle)).toBeNull();
   });
 
-  it('shows the today banner linking to /start while setup is incomplete', async () => {
-    stubSetupFetch({ materials: 0, parties: 0, purchases: 0 });
+  it('shows the today banner linking to /start only while the wizard state says setup is unfinished', async () => {
+    stubSetupFetch({ complete: false, materials: 0, parties: 0, purchases: 0 });
     render(<FirstRunBanner />);
     const link = await screen.findByRole('link', { name: ar.firstRun.bannerAction });
     expect(link.getAttribute('href')).toBe('/start');
   });
 
-  it('lists the three steps in order with done/current state and correct links', async () => {
-    stubSetupFetch({ materials: 2, parties: 0, purchases: 0 });
+  it('points an unfinished yard at the setup wizard instead of a checklist', async () => {
+    stubSetupFetch({ complete: false, materials: 2, parties: 0, purchases: 0 });
     render(<FirstRunContent role="owner" />);
-    await screen.findByText(ar.firstRun.steps.parties.title);
-    expect(screen.getByText(ar.firstRun.stepDone)).toBeTruthy();
-    const pendingAction = screen.getByRole('link', { name: ar.firstRun.steps.parties.action });
-    expect(pendingAction.getAttribute('href')).toBe('/parties');
-    expect(screen.queryByRole('link', { name: ar.firstRun.steps.purchase.action })).not.toBeNull();
+    const action = await screen.findByRole('link', { name: ar.firstRun.finishSetupAction });
+    expect(action.getAttribute('href')).toBe('/setup');
+    expect(screen.queryByRole('link', { name: ar.firstRun.steps.purchase.action })).toBeNull();
   });
 
-  it('shows the completion state once all steps are done', async () => {
-    stubSetupFetch({ materials: 2, parties: 3, purchases: 1 });
+  it('shows a ready yard with parties and the first purchase as optional next steps, never as unfinished setup', async () => {
+    stubSetupFetch({ complete: true, materials: 5, parties: 0, purchases: 0 });
     render(<FirstRunContent role="owner" />);
     await screen.findByText(ar.firstRun.allDoneDescription);
-    expect(screen.getByRole('link', { name: ar.firstRun.allDoneAction }).getAttribute('href')).toBe('/today');
+    expect(screen.getByText(ar.firstRun.nextStepsTitle)).toBeTruthy();
+    expect(screen.getByText(ar.firstRun.nextStepsDescription)).toBeTruthy();
+    expect(screen.getAllByText(ar.firstRun.optionalLabel).length).toBe(2);
+    expect(screen.getByRole('link', { name: new RegExp(ar.firstRun.steps.parties.action) }).getAttribute('href')).toBe('/parties');
+    expect(screen.getByRole('link', { name: new RegExp(ar.firstRun.steps.purchase.action) }).getAttribute('href')).toBe('/purchase');
+    expect(screen.queryByText(ar.firstRun.stepPending)).toBeNull();
+  });
+
+  it('keeps optional steps marked done once the yard has parties and a purchase', async () => {
+    stubSetupFetch({ complete: true, materials: 5, parties: 3, purchases: 1 });
+    render(<FirstRunContent role="owner" />);
+    await screen.findByText(ar.firstRun.allDoneDescription);
+    expect(screen.queryByText(ar.firstRun.optionalLabel)).toBeNull();
+    expect(screen.getAllByText(ar.firstRun.stepDone).length).toBe(2);
   });
 
   it('keeps operators out of the owner setup flow', async () => {
-    stubSetupFetch({ materials: 0, parties: 0, purchases: 0 });
+    stubSetupFetch({ complete: false, materials: 0, parties: 0, purchases: 0 });
     render(<FirstRunContent role="operator" />);
     await screen.findByText(ar.firstRun.ownerOnly);
-    expect(screen.queryByRole('link', { name: ar.firstRun.steps.materials.action })).toBeNull();
+    expect(screen.queryByRole('link', { name: ar.firstRun.finishSetupAction })).toBeNull();
   });
 
-  it('fails closed with an Arabic explanation when the status check fails', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, json: async () => ({}) })));
+  it('fails closed with an Arabic explanation when the authoritative setup status cannot be read', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: unknown) => {
+      if (String(input).includes('/api/setup/status')) return { ok: false, json: async () => ({}) };
+      return { ok: true, json: async () => ({ data: [] }) };
+    }));
     render(<FirstRunContent role="owner" />);
     await screen.findByText(ar.firstRun.statusError);
+  });
+
+  it('does not let a failing optional count hide the ready state', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: unknown) => {
+      const url = String(input);
+      if (url.includes('/api/setup/status')) return { ok: true, json: async () => ({ data: { complete: true } }) };
+      if (url.includes('/api/parties')) return { ok: false, json: async () => ({}) };
+      return { ok: true, json: async () => ({ data: [] }) };
+    }));
+    render(<FirstRunContent role="owner" />);
+    await screen.findByText(ar.firstRun.allDoneDescription);
   });
 });
