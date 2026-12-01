@@ -148,6 +148,7 @@ const transactionBaseOutputSchema = z.object({
   adjustment_reason: stockAdjustmentReasonSchema.nullable(),
   note: z.string().nullable(),
   created_at: z.string(),
+  yard_name: z.string().optional(),
 });
 
 export const transactionOperatorOutputSchema = transactionBaseOutputSchema.extend({
