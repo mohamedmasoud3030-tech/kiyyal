@@ -3,34 +3,21 @@
  * Chromium، والخادم build+start حقيقي، وقاعدة PostgreSQL حقيقية — والبرهان
  * بعدّ صفوف الدفتر والمفاتيح وما يراه المستخدم على الشاشة.
  */
-import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import { once } from 'node:events';
-import { createServer, type Server } from 'node:net';
 
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 
 import { hashPin } from '../../src/auth/hash.js';
 import { ar } from '../../src/ui/copy/ar.js';
 import { freshRealDatabase, seedYard, stopServer, type Seed, type TestDb } from '../db/pg-harness.js';
+import { startServer, type RunningServer } from './server-harness.js';
 
 let t: TestDb;
 let A: Seed;
 let B2: Seed;
 let baseUrl: string;
-let nextServer: ChildProcessWithoutNullStreams | undefined;
+let server: RunningServer | undefined;
 let loginCode: string;
 let loginCode2: string;
-
-async function freePort(): Promise<number> {
-  const probe: Server = createServer();
-  probe.listen(0, '127.0.0.1');
-  await once(probe, 'listening');
-  const address = probe.address();
-  if (!address || typeof address === 'string') throw new Error('no free port');
-  probe.close();
-  await once(probe, 'close');
-  return address.port;
-}
 
 async function dbCountForKey(key: string): Promise<number> {
   const rows = await t.admin.query<{ count: string }>(
@@ -173,37 +160,12 @@ test.beforeAll(async () => {
   )).rows[0]!.operator_login_code;
   await t.admin.query("UPDATE app.users SET display_name='عامل آخر' WHERE id = $1", [B2.operatorId]);
   await t.admin.query("UPDATE app.users SET display_name='عامل متصفح' WHERE id = $1", [A.operatorId]);
-  const port = await freePort();
-  baseUrl = `http://localhost:${port}`;
-  const environment = { ...process.env };
-  for (const name of ['SUPABASE_URL', 'SUPABASE_PUBLISHABLE_KEY', 'SUPABASE_ANON_KEY', 'NEXT_PUBLIC_SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY', 'NEXT_PUBLIC_SUPABASE_ANON_KEY']) {
-    delete environment[name];
-  }
-  environment.DATABASE_URL = `postgres://${t.runtimeUser}:rtpw@localhost:${process.env.TEST_PG_PORT ?? '55433'}/${t.dbName}`;
-  environment.NEXT_TELEMETRY_DISABLED = '1';
-  // نفس درس قاتل OOM/التجميع الكسول: بناء أحادي ثم next start.
-  const build = spawnSync(process.execPath, ['./node_modules/next/dist/bin/next', 'build'], {
-    cwd: process.cwd(), env: environment, stdio: 'pipe', timeout: 240_000,
-  });
-  if ((build.status ?? 1) !== 0) throw new Error(`next build failed: ${String(build.stderr).slice(-2000)}`);
-  nextServer = spawn(process.execPath, [
-    './node_modules/next/dist/bin/next', 'start', '--hostname', '127.0.0.1', '--port', String(port),
-  ], { cwd: process.cwd(), env: environment, stdio: 'pipe' });
-  nextServer.stderr.on('data', () => undefined);
-  nextServer.stdout.on('data', () => undefined);
-  const deadline = Date.now() + 60_000;
-  for (;;) {
-    try {
-      const response = await fetch(`${baseUrl}/login`, { redirect: 'manual' });
-      if (response.status < 500) break;
-    } catch { /* boot */ }
-    if (Date.now() > deadline) throw new Error('browser-journey server never came up');
-    await new Promise((resolve) => setTimeout(resolve, 300));
-  }
+  server = await startServer(t);
+  baseUrl = server.baseUrl;
 });
 
 test.afterAll(async () => {
-  if (nextServer && nextServer.exitCode === null) nextServer.kill('SIGTERM');
+  await server?.stop();
   await t?.close();
   await stopServer();
 });
