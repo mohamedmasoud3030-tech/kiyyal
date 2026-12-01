@@ -3,6 +3,13 @@
 > Canonical state file. Product: `PRD.md`. Contracts win over code (see
 > `README.md` hierarchy). Dated reports are evidence, not live state.
 
+## 2026-12-01 — Stream A merged + shared e2e harness (PRs #32, #37)
+
+- PR #32 merged as `234e0a4`: plain-Arabic onboarding (`/start` checklist, per-page `PageGuide`, setup banner), home-screen `InstallHint`, 44px mobile tap targets, and the calm-screen mobile pass. The 2026-11-29 and 2026-11-27 entries below describe that work while it was still a Draft PR.
+- PR #37 merged as `f8e0fad`: the port/build/start/readiness/teardown code that was duplicated across the three browser journeys now lives in `tests/e2e/server-harness.ts` (net -62 lines, no behavior change).
+- CI on the PR #37 head ([run 46676389661](https://github.com/mohamedmasoud3030-tech/kiyyal/actions/runs/46676389661)): `verify` green (350 tests, 32 files), `browser-e2e` green (22 passed, 1 worker).
+- Merge-as-you-go now covers this repository per the 2026-12-01 owner directive, including the Vercel deploy-on-merge behavior. Field-user and financial production readiness remain unclaimed.
+
 ## 2026-11-29 — Home-screen install hint + mobile tap targets (stream A branch)
 
 On Draft PR #32 (`feat/plain-arabic-first-run-mobile`, not merged):
