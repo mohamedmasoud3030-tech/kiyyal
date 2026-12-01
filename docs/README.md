@@ -28,6 +28,7 @@ contract is deliberately changed.
 |---|---|
 | [PROJECT_RULES.md](PROJECT_RULES.md) | **Read first.** Non-negotiable rules |
 | [PRD.md](PRD.md) | Product definition v2.2 (approved) |
+| [FIRST_CLIENT_ONBOARDING.md](FIRST_CLIENT_ONBOARDING.md) | Step-by-step path for the first trial yard |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Stack and architecture, ADR-01…12 |
 | [adr/](adr/) | Domain and safety decision records 0001…0012 |
 | [DATABASE_CONTRACT.md](DATABASE_CONTRACT.md) | Every table, column, type, constraint, index |

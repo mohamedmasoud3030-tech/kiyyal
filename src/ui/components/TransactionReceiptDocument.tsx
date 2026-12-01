@@ -30,6 +30,8 @@ export interface ReceiptTransaction {
   readonly payment_direction: 'in' | 'out' | null;
   readonly note: string | null;
   readonly lines: readonly ReceiptLine[];
+  /** Yard display name when the scoped detail payload carries it (FR-11 identity). */
+  readonly yard_name?: string;
 }
 
 function typeLabel(type: ReceiptTransactionType): string {
@@ -64,7 +66,8 @@ export function TransactionReceiptDocument({ transaction }: { readonly transacti
   return (
     <article aria-labelledby="receipt-title" className="transaction-receipt">
       <header className="transaction-receipt__header">
-        <p className="transaction-receipt__brand">{ar.app.name}</p>
+        <p className="transaction-receipt__brand">{transaction.yard_name ?? ar.app.name}</p>
+        {transaction.yard_name ? <p className="transaction-receipt__notice">{ar.app.name}</p> : null}
         <p className="transaction-receipt__notice">{ar.receipt.nonTaxNotice}</p>
         <h1 id="receipt-title">{ar.receipt.title}</h1>
       </header>

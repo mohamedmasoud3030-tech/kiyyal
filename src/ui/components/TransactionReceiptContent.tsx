@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 
 import { ar, type AppRole } from '../copy/ar';
+import { buildReceiptShareText } from '../receiptShareText';
 import { Button } from './Button';
 import { PageContainer } from './PageContainer';
 import { PageHeader } from './PageHeader';
@@ -71,6 +72,7 @@ export function isReceiptTransaction(value: unknown): value is ReceiptTransactio
     && (transaction.expense_category === null || oneOf(transaction.expense_category, expenseCategories))
     && (transaction.payment_direction === null || transaction.payment_direction === 'in' || transaction.payment_direction === 'out')
     && isNullableString(transaction.note)
+    && (transaction.yard_name === undefined || typeof transaction.yard_name === 'string')
     && Array.isArray(transaction.lines)
     && transaction.lines.every(isReceiptLine);
 }
@@ -129,6 +131,9 @@ export function TransactionReceiptContent({ role: _role, transactionId }: {
     <PageContainer width="document">
       <div className="receipt-screen__actions">
         <Link prefetch={false} className="ui-link" href={detailHref}>{ar.receipt.backToTransaction}</Link>
+        <Button className="receipt-screen__print" onClick={() => void shareReceipt(state.transaction)} type="button" variant="secondary">
+          {ar.receipt.shareAction}
+        </Button>
         <Button className="receipt-screen__print" onClick={() => window.print()} type="button" variant="secondary">
           {ar.receipt.printAction}
         </Button>
@@ -136,4 +141,22 @@ export function TransactionReceiptContent({ role: _role, transactionId }: {
       <TransactionReceiptDocument transaction={state.transaction} />
     </PageContainer>
   );
+}
+
+/**
+ * Share the receipt as plain text (FR-11). Uses the native share sheet where
+ * the browser offers it (WhatsApp included); otherwise opens WhatsApp directly
+ * with the encoded text. A dismissed sheet is not an error.
+ */
+async function shareReceipt(transaction: ReceiptTransaction): Promise<void> {
+  const text = buildReceiptShareText(transaction);
+  if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+    try {
+      await navigator.share({ title: ar.receipt.title, text });
+      return;
+    } catch {
+      return;
+    }
+  }
+  window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
 }
