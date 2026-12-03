@@ -173,11 +173,27 @@ test('owner configures a fresh yard once, then reads it as ready with optional n
   await page.locator('#setup-yard-name').fill('ساحة جوال');
   await page.getByRole('button', { name: ar.setup.nextAction }).click();
   await page.getByRole('button', { name: ar.setup.nextAction }).click();
-  await page.locator('#setup-opening-cash').fill('0');
+  await page.locator('#setup-opening-cash').fill('1500.00');
   await page.getByRole('button', { name: ar.setup.nextAction }).click();
+  // Opening stock step: real quantity and cost for the first starter material only.
+  await page.locator('[id$="-stock-quantity"]').first().fill('250.00');
+  await page.locator('[id$="-stock-cost"]').first().fill('12.50');
   await page.getByRole('button', { name: ar.setup.nextAction }).click();
   await page.getByRole('button', { name: ar.setup.startAction }).click();
   await expect(page.getByText(ar.setup.doneTitle)).toBeVisible({ timeout: 60_000 });
+  // No partial-failure notice: every opening row was accepted.
+  await expect(page.getByText(ar.setup.openingStockPartial)).toHaveCount(0);
+
+  // The ledger holds exactly what the owner typed: one posted opening cash movement
+  // and one stock balance of 250 kg at 12.50 per kg (value 3125.00).
+  const cash = await t.admin.query<{ n: string; total: string }>(
+    "SELECT count(*)::text AS n, COALESCE(sum(amount),0)::text AS total FROM app.cash_movements WHERE yard_id = $1 AND source = 'opening' AND status = 'posted'", [seed.yardId]);
+  expect(cash.rows[0]).toEqual({ n: '1', total: '1500.00' });
+  const stock = await t.admin.query<{ quantity_kg: string; total_value: string }>(
+    'SELECT quantity_kg::text, total_value::text FROM app.stock_balances WHERE yard_id = $1', [seed.yardId]);
+  expect(stock.rows).toHaveLength(1);
+  expect(Number(stock.rows[0]!.quantity_kg)).toBe(250);
+  expect(Number(stock.rows[0]!.total_value)).toBe(3125);
 
   // The yard is configured now: the today screen stops asking, and /start reads ready.
   await page.goto(`${baseUrl}/today`);
