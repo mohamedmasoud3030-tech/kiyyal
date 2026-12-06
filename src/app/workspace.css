@@ -121,7 +121,7 @@
   @media (min-width: 64rem) {
     .app-shell { display: grid; grid-template-columns: 15rem minmax(0, 1fr); }
     .app-shell__mobile-header, .app-shell__mobile-nav { display: none; }
-    .app-shell__sidebar { display: flex; position: sticky; inset-block-start: 0; block-size: 100dvb; flex-direction: column; gap: 0; padding: 2rem 1rem 1.25rem; background: var(--workspace-forest); color: var(--workspace-on-forest); border: 0; }
+    .app-shell__sidebar { display: flex; position: sticky; inset-block-start: 0; block-size: 100dvb; flex-direction: column; gap: 0; padding: 2rem 1rem 1.25rem; background: var(--workspace-forest); color: var(--workspace-on-forest); border: 0; /* The nav is taller than a 900px viewport: without its own scroll the footer (workspace label + session chip) spills out of the dark panel and becomes unreadable pale-on-white text. */ overflow-y: auto; overscroll-behavior: contain; }
     .app-shell__brand { padding-inline: .5rem; margin-block-end: 2.75rem; }
     .app-shell__brand .brand { color: var(--workspace-on-forest); }
     .app-shell__brand small { color: var(--workspace-soft-forest); }
