@@ -30,7 +30,11 @@
 19. Irreversible actions are visually distinct from reversible ones.
 
 ## Accessibility
-20. Touch targets ≥ 48 × 48 px. Body text ≥ 16 px. Contrast ≥ 4.5:1, legible in direct sunlight.
+20. **Control grid (owner directive 2026-12-16, TerraNex design language):** controls are 40 × 40 px,
+    list rows 58 px, table rows keep their data density, input text 16 px, row text 14 px, labels 11–12 px.
+    The 40 px grid replaces the earlier 48 px touch-target rule because one control size across every
+    screen is what makes the interface feel calm and predictable; contrast stays ≥ 4.5:1 and every
+    figure is legible in direct sunlight. Anything smaller than 40 px is still a defect.
 21. Every action reachable one-thumbed on a 5.5" screen.
 22. Icons always paired with an Arabic label — never icon-only for a financial or destructive action.
 23. Arabic screen-reader labels on every interactive element; visible focus states.
